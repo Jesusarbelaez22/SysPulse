@@ -1415,32 +1415,28 @@ def fetch_metrics_range(db: Session, device_id: str, start_utc: datetime, end_ut
 
 
 def render_taskmgr_line_chart(title: str, xs: List[datetime], ys: List[float], y_max: float = 100.0) -> bytes:
-    fig_w, fig_h = 10.0, 2.6
-    fig = plt.figure(figsize=(fig_w, fig_h), dpi=140)
+    fig = plt.figure(figsize=(12.0, 3.5), dpi=150)
     ax = fig.add_subplot(111)
-
-    # Reportes en tema claro para PDF/Excel
-    bg = "#ffffff"
-    grid = "#dbeafe"
-    text_color = "#0f172a"
-
-    fig.patch.set_facecolor(bg)
-    ax.set_facecolor(bg)
-
-    ax.grid(True, color=grid, linewidth=0.8, alpha=0.8)
+    fig.patch.set_facecolor("#ffffff")
+    ax.set_facecolor("#f8fafc")
+    ax.grid(True, color="#dbeafe", linewidth=0.9, alpha=0.9, zorder=0)
     ax.set_axisbelow(True)
-
-    ax.plot(xs, ys, linewidth=2.0)
-    ax.fill_between(xs, ys, [0] * len(ys), alpha=0.18)
-
+    if xs and ys:
+        ax.plot(xs, ys, linewidth=2.2, color="#1d4ed8", zorder=3, label=title)
+        ax.fill_between(xs, ys, [0] * len(ys), alpha=0.15, color="#3b82f6", zorder=2)
+    if y_max >= 80:
+        ax.axhline(y=80, color="#ef4444", linewidth=1.5, linestyle="--", alpha=0.85,
+                   zorder=4, label="Umbral 80%")
     ax.set_ylim(0, y_max)
-    ax.set_title(title, color=text_color, fontsize=11, fontweight="bold", loc="left")
+    ax.set_title(f"  {title}  ", color="#ffffff", fontsize=12, fontweight="bold",
+                 loc="left", backgroundcolor="#1e3a8a", pad=6)
     ax.tick_params(colors="#475569", labelsize=8)
-    for spine in ax.spines.values():
-        spine.set_color("#cbd5e1")
-
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.spines["bottom"].set_color("#94a3b8")
+    ax.spines["left"].set_color("#94a3b8")
     if xs:
-        step = max(1, len(xs) // 8)
+        step = max(1, len(xs) // 10)
         xticks = xs[::step]
         ax.set_xticks(xticks)
         labels = []
@@ -1449,13 +1445,13 @@ def render_taskmgr_line_chart(title: str, xs: List[datetime], ys: List[float], y
                 labels.append((to_bogota(d) or d).strftime("%H:%M"))
             except Exception:
                 labels.append(d.strftime("%H:%M"))
-        ax.set_xticklabels(labels, rotation=0, ha="center")
-
-    ax.set_ylabel("%", color="#475569", fontsize=8)
-
+        ax.set_xticklabels(labels, rotation=0, ha="center", fontsize=7)
+    ax.set_ylabel("%", color="#475569", fontsize=9)
+    legend = ax.legend(loc="upper right", fontsize=8, framealpha=0.92)
+    legend.get_frame().set_edgecolor("#cbd5e1")
     buf = io.BytesIO()
-    plt.tight_layout()
-    fig.savefig(buf, format="png", facecolor=fig.get_facecolor())
+    plt.tight_layout(pad=0.8)
+    fig.savefig(buf, format="png", facecolor=fig.get_facecolor(), dpi=150)
     plt.close(fig)
     return buf.getvalue()
 
@@ -1584,471 +1580,677 @@ def make_pdf_report(device: Device, start_utc: datetime, end_utc: datetime, rows
 
     hostname = device.hostname or device.device_id
     summary = build_summary(rows)
-
-    xs = [r.ts if (r.ts.tzinfo is not None) else r.ts.replace(tzinfo=timezone.utc) for r in rows]
-    cpu = [float(r.cpu or 0) for r in rows]
-    ram = [pct(r.ram_used or 0, r.ram_total or 0) for r in rows]
-    disk = [pct(r.disk_used or 0, r.disk_total or 0) for r in rows]
-
-    cpu_png = render_taskmgr_line_chart("CPU (%)", xs, cpu)
-    ram_png = render_taskmgr_line_chart("RAM (%)", xs, ram)
-    disk_png = render_taskmgr_line_chart("DISCO (%)", xs, disk)
-
-    top_cpu, top_ram = latest_processes_from_rows(rows)
-
-    buf = io.BytesIO()
-    c = rl_canvas.Canvas(buf, pagesize=A4)
-    W, H = A4
-
-    # Tema claro para presentación y lectura del informe
-    bg = rl_colors.HexColor("#ffffff")
-    fg = rl_colors.HexColor("#0f172a")
-    muted = rl_colors.HexColor("#475569")
-    line = rl_colors.HexColor("#cbd5e1")
-
-    logo_path = _pick_logo_for_reports()
-
-    def header(title: str):
-        c.setFillColor(bg)
-        c.rect(0, 0, W, H, fill=1, stroke=0)
-
-        # Franja superior visible en tema claro
-        c.setFillColor(rl_colors.HexColor("#eaf2ff"))
-        c.roundRect(1.6 * cm, H - 2.65 * cm, W - 7.2 * cm, 1.05 * cm, 8, fill=1, stroke=0)
-
-        if logo_path:
-            try:
-                img = ImageReader(logo_path)
-                c.drawImage(img, W - 5.0 * cm, H - 2.6 * cm, width=3.2 * cm, height=3.2 * cm, mask="auto")
-            except Exception:
-                pass
-
-        c.setFillColor(rl_colors.HexColor("#0f172a"))
-        c.setFont("Helvetica-Bold", 16)
-        c.drawString(2 * cm, H - 2.0 * cm, title)
-
-        c.setFillColor(rl_colors.HexColor("#1e3a8a"))
-        c.setFont("Helvetica", 9)
-        c.drawString(2 * cm, H - 2.6 * cm, "SysPulse - Reporte por dispositivo")
-
-        c.setStrokeColor(line)
-        c.setLineWidth(1)
-        c.line(2 * cm, H - 2.9 * cm, W - 2 * cm, H - 2.9 * cm)
-
-    header(f"Informe: {hostname}")
-
-    c.setFillColor(fg)
-    c.setFont("Helvetica-Bold", 11)
-    c.drawString(2 * cm, H - 3.6 * cm, "Detalle del equipo")
-
-    c.setFillColor(muted)
-    c.setFont("Helvetica", 10)
-    c.drawString(2 * cm, H - 4.2 * cm, f"Device ID: {device.device_id}")
-    c.drawString(2 * cm, H - 4.7 * cm, f"Hostname: {hostname}")
-    c.drawString(2 * cm, H - 5.2 * cm, f"OS: {device.os or '-'}")
-    c.drawString(2 * cm, H - 5.7 * cm, f"Ubicación: {device.location or '-'}")
-    c.drawString(2 * cm, H - 6.2 * cm, f"Coordenadas: {device.latitude if device.latitude is not None else '-'}, {device.longitude if device.longitude is not None else '-'}")
-
     s_local = to_bogota(start_utc) or start_utc
     e_local = to_bogota(end_utc) or end_utc
-    c.drawString(2 * cm, H - 6.7 * cm, f"Rango: {s_local.strftime('%Y-%m-%d %H:%M')} → {e_local.strftime('%Y-%m-%d %H:%M')} (Bogotá)")
-    c.drawString(2 * cm, H - 7.2 * cm, f"Puntos: {len(rows)}")
+    generated_at = to_bogota(now_utc_aware()) or now_utc_aware()
 
-    y0 = H - 8.2 * cm
-    c.setFillColor(fg)
-    c.setFont("Helvetica-Bold", 11)
-    c.drawString(2 * cm, y0, "Resumen del rango")
+    xs = [r.ts if (r.ts.tzinfo is not None) else r.ts.replace(tzinfo=timezone.utc) for r in rows]
+    cpu_png  = render_taskmgr_line_chart("CPU (%)",   xs, [float(r.cpu or 0) for r in rows])
+    ram_png  = render_taskmgr_line_chart("RAM (%)",   xs, [pct(r.ram_used or 0, r.ram_total or 0) for r in rows])
+    disk_png = render_taskmgr_line_chart("DISCO (%)", xs, [pct(r.disk_used or 0, r.disk_total or 0) for r in rows])
 
-    chips = [
-        ("CPU prom", f"{summary['cpu_avg']:.1f}%"),
-        ("CPU máx", f"{summary['cpu_max']:.1f}%"),
-        ("RAM prom", f"{summary['ram_avg']:.1f}%"),
-        ("RAM máx", f"{summary['ram_max']:.1f}%"),
-        ("DISK prom", f"{summary['disk_avg']:.1f}%"),
-        ("DISK máx", f"{summary['disk_max']:.1f}%"),
-    ]
-
-    x = 2 * cm
-    y = y0 - 0.7 * cm
-    for label, val in chips:
-        w = 5.2 * cm
-        h = 0.85 * cm
-        c.setFillColor(rl_colors.HexColor("#f8fafc"))
-        c.setStrokeColor(line)
-        c.roundRect(x, y - h + 0.1 * cm, w, h, 8, fill=1, stroke=1)
-        c.setFillColor(muted)
-        c.setFont("Helvetica", 8)
-        c.drawString(x + 0.35 * cm, y - 0.45 * cm, label)
-        c.setFillColor(fg)
-        c.setFont("Helvetica-Bold", 10)
-        c.drawRightString(x + w - 0.35 * cm, y - 0.45 * cm, val)
-
-        x += w + 0.35 * cm
-        if x + w > W - 2 * cm:
-            x = 2 * cm
-            y -= 1.1 * cm
-
-    def draw_chart(png_bytes: bytes, title: str, y_top: float):
-        c.setFillColor(fg)
-        c.setFont("Helvetica-Bold", 10)
-        c.drawString(2 * cm, y_top, title)
-        img = ImageReader(io.BytesIO(png_bytes))
-        c.drawImage(img, 2 * cm, y_top - 6.2 * cm, width=W - 4 * cm, height=5.6 * cm, preserveAspectRatio=True, mask="auto")
-
-    y_charts = y - 0.8 * cm
-    draw_chart(cpu_png, "CPU", y_charts)
-    c.showPage()
-
-    header(f"Informe: {hostname} (Gráficas)")
-    y_top = H - 3.2 * cm
-    draw_chart(ram_png, "RAM", y_top)
-    draw_chart(disk_png, "DISCO", y_top - 6.8 * cm)
-    c.showPage()
-
-    header(f"Informe: {hostname} (Procesos + Tabla)")
-    c.setFillColor(fg)
-    c.setFont("Helvetica-Bold", 11)
-    c.drawString(2 * cm, H - 3.6 * cm, "Top procesos (último punto del rango)")
-
-    def draw_proc_table(title: str, procs: List[dict], x0: float, y0_: float):
-        c.setFillColor(fg)
-        c.setFont("Helvetica-Bold", 10)
-        c.drawString(x0, y0_, title)
-
-        yy = y0_ - 0.6 * cm
-        c.setStrokeColor(line)
-        c.setFillColor(muted)
-        c.setFont("Helvetica-Bold", 8)
-        c.drawString(x0, yy, "PID")
-        c.drawString(x0 + 1.2 * cm, yy, "Proceso")
-        c.drawRightString(x0 + 7.8 * cm, yy, "CPU%")
-        c.drawRightString(x0 + 10.0 * cm, yy, "RAM")
-
-        yy -= 0.2 * cm
-        c.line(x0, yy, x0 + 10.0 * cm, yy)
-        yy -= 0.35 * cm
-
-        c.setFont("Helvetica", 8)
-        c.setFillColor(rl_colors.HexColor("#0f172a"))
-
-        shown = 0
-        for p in (procs or [])[:10]:
-            pid = str(p.get("pid", ""))
-            name = str(p.get("name", "-"))[:36]
-            cpu_v = float(p.get("cpu", 0) or 0)
-            rss = float(p.get("rss", 0) or 0)
-            ram_gb = rss / (1024 * 1024 * 1024)
-
-            c.drawString(x0, yy, pid)
-            c.drawString(x0 + 1.2 * cm, yy, name)
-            c.drawRightString(x0 + 7.8 * cm, yy, f"{cpu_v:.1f}")
-            c.drawRightString(x0 + 10.0 * cm, yy, f"{ram_gb:.2f} GB")
-            yy -= 0.45 * cm
-            shown += 1
-            if yy < 3.0 * cm:
-                break
-
-        if shown == 0:
-            c.setFillColor(muted)
-            c.drawString(x0, yy, "Sin datos")
-            yy -= 0.45 * cm
-
-        return yy
-
-    left_x = 2 * cm
-    top_y = H - 4.4 * cm
-    y_after_left = draw_proc_table("Top CPU", top_cpu, left_x, top_y)
-    y_after_right = draw_proc_table("Top RAM", top_ram, left_x, y_after_left - 0.6 * cm)
-
-    c.setFillColor(fg)
-    c.setFont("Helvetica-Bold", 11)
-    c.drawString(2 * cm, y_after_right - 0.4 * cm, "Métricas (muestra)")
-
-    sample = rows[-60:] if len(rows) > 60 else rows
-
-    yy = y_after_right - 1.1 * cm
-    c.setFillColor(muted)
-    c.setFont("Helvetica-Bold", 8)
-    c.drawString(2 * cm, yy, "Hora (Bogotá)")
-    c.drawRightString(9.2 * cm, yy, "CPU%")
-    c.drawRightString(12.0 * cm, yy, "RAM%")
-    c.drawRightString(15.0 * cm, yy, "DISK%")
-    yy -= 0.25 * cm
-    c.setStrokeColor(line)
-    c.line(2 * cm, yy, W - 2 * cm, yy)
-    yy -= 0.45 * cm
-
-    c.setFillColor(rl_colors.HexColor("#0f172a"))
-    c.setFont("Helvetica", 8)
-    for r in sample:
-        tsb = to_bogota(r.ts) or r.ts
-        cpu_v = float(r.cpu or 0)
-        ram_v = pct(r.ram_used or 0, r.ram_total or 0)
-        disk_v = pct(r.disk_used or 0, r.disk_total or 0)
-
-        c.drawString(2 * cm, yy, tsb.strftime("%Y-%m-%d %H:%M:%S"))
-        c.drawRightString(9.2 * cm, yy, f"{cpu_v:.1f}")
-        c.drawRightString(12.0 * cm, yy, f"{ram_v:.1f}")
-        c.drawRightString(15.0 * cm, yy, f"{disk_v:.1f}")
-        yy -= 0.42 * cm
-        if yy < 2.2 * cm:
-            break
-
-    # Interpretación debajo de Métricas (muestra)
+    top_cpu_procs, top_ram_procs = latest_processes_from_rows(rows)
     interpretation = build_report_interpretation(summary, rows, device)
-    if yy < 5.2 * cm:
-        c.showPage()
-        header(f"Informe: {hostname} (Interpretación)")
-        yy = H - 3.6 * cm
+    logo_path = _pick_logo_for_reports()
 
-    c.setFillColor(rl_colors.HexColor("#0f172a"))
-    c.setFont("Helvetica-Bold", 11)
-    c.drawString(2 * cm, yy, "Interpretación de resultados")
-    yy -= 0.55 * cm
+    W, H = A4
 
-    c.setFillColor(muted)
-    c.setFont("Helvetica", 8.6)
+    # Palette
+    C_BLUE_DK  = rl_colors.HexColor("#1e3a8a")
+    C_BLUE     = rl_colors.HexColor("#2563eb")
+    C_BLUE_MD  = rl_colors.HexColor("#3b82f6")
+    C_BLUE_LT  = rl_colors.HexColor("#dbeafe")
+    C_BLUE_XLT = rl_colors.HexColor("#eaf2ff")
+    C_WHITE    = rl_colors.HexColor("#ffffff")
+    C_DARK     = rl_colors.HexColor("#0f172a")
+    C_MUTED    = rl_colors.HexColor("#475569")
+    C_LINE     = rl_colors.HexColor("#cbd5e1")
+    C_GREEN_BG = rl_colors.HexColor("#dcfce7")
+    C_GREEN_FG = rl_colors.HexColor("#166534")
+    C_ORG_BG   = rl_colors.HexColor("#ffedd5")
+    C_ORG_FG   = rl_colors.HexColor("#9a3412")
+    C_RED_BG   = rl_colors.HexColor("#fee2e2")
+    C_RED_FG   = rl_colors.HexColor("#991b1b")
+    C_GRAY_ALT = rl_colors.HexColor("#f1f5f9")
+    C_GRAY_LT  = rl_colors.HexColor("#f8fafc")
 
-    def _wrap_text(txt: str, max_chars: int = 112) -> List[str]:
+    def _card_colors(val: float):
+        if val > 80:   return C_RED_BG,   C_RED_FG
+        if val > 60:   return C_ORG_BG,   C_ORG_FG
+        return C_GREEN_BG, C_GREEN_FG
+
+    def _severity(text: str) -> str:
+        t = text.lower()
+        if any(k in t for k in ["critico", "crítico", "pico critico", "saturacion", "ampliar", "liberar"]):
+            return "critical"
+        if any(k in t for k in ["elevado", "alto", "considerable", "conviene", "recomendacion", "recomendación", "alta"]):
+            return "warning"
+        return "ok"
+
+    def _wrap(txt: str, max_chars: int = 104) -> List[str]:
         words = str(txt).split()
         lines, cur = [], ""
         for w in words:
             if len(cur) + len(w) + 1 <= max_chars:
                 cur = (cur + " " + w).strip()
             else:
-                if cur:
-                    lines.append(cur)
+                if cur: lines.append(cur)
                 cur = w
-        if cur:
-            lines.append(cur)
+        if cur: lines.append(cur)
         return lines
 
-    for idx, item in enumerate(interpretation, start=1):
-        lines = _wrap_text(f"{idx}. {item}", 108)
-        for line_txt in lines:
-            if yy < 2.2 * cm:
-                c.showPage()
-                header(f"Informe: {hostname} (Interpretación)")
-                yy = H - 3.6 * cm
-                c.setFillColor(muted)
-                c.setFont("Helvetica", 8.6)
-            c.drawString(2 * cm, yy, line_txt)
-            yy -= 0.38 * cm
-        yy -= 0.12 * cm
+    def draw_footer(c, pnum: int, total: int):
+        fy = 1.15 * cm
+        c.setStrokeColor(C_LINE)
+        c.setLineWidth(0.7)
+        c.line(1.5 * cm, fy + 0.45 * cm, W - 1.5 * cm, fy + 0.45 * cm)
+        if logo_path:
+            try:
+                c.drawImage(ImageReader(logo_path), 1.5 * cm, fy - 0.1 * cm,
+                            width=0.9 * cm, height=0.9 * cm, mask="auto")
+            except Exception:
+                pass
+        c.setFillColor(C_MUTED)
+        c.setFont("Helvetica", 7.5)
+        c.drawCentredString(W / 2, fy + 0.1 * cm, "Generado por SysPulse · Monitor de Rendimiento")
+        c.setFillColor(C_BLUE_DK)
+        c.setFont("Helvetica-Bold", 7.5)
+        c.drawRightString(W - 1.5 * cm, fy + 0.1 * cm, f"Pagina {pnum} de {total}")
 
-    c.save()
-    return buf.getvalue()
+    def _draw_all(buf: io.BytesIO, total_pages: int) -> int:
+        c = rl_canvas.Canvas(buf, pagesize=A4)
+        pnum = [0]
+
+        def finish_page():
+            draw_footer(c, pnum[0], total_pages)
+            c.showPage()
+
+        def new_page(subtitle: str = ""):
+            pnum[0] += 1
+            c.setFillColor(C_WHITE);  c.rect(0, 0, W, H, fill=1, stroke=0)
+            c.setFillColor(C_BLUE_DK); c.rect(0, H - 1.5 * cm, W, 1.5 * cm, fill=1, stroke=0)
+            if logo_path:
+                try:
+                    c.drawImage(ImageReader(logo_path), 0.8 * cm, H - 1.38 * cm,
+                                width=1.1 * cm, height=1.1 * cm, mask="auto")
+                except Exception:
+                    pass
+            c.setFillColor(C_WHITE); c.setFont("Helvetica-Bold", 11)
+            c.drawString(2.3 * cm, H - 1.0 * cm, f"SysPulse  ·  {hostname}")
+            if subtitle:
+                c.setFont("Helvetica", 9)
+                c.drawRightString(W - 1.5 * cm, H - 1.0 * cm, subtitle)
+
+        def section_bar(c, y: float, label: str):
+            c.setFillColor(C_BLUE_DK)
+            c.roundRect(1.5 * cm, y - 0.1 * cm, W - 3.0 * cm, 0.62 * cm, 6, fill=1, stroke=0)
+            c.setFillColor(C_WHITE); c.setFont("Helvetica-Bold", 11)
+            c.drawString(2.1 * cm, y + 0.13 * cm, label)
+
+        # ── PORTADA ──────────────────────────────────────────────
+        pnum[0] = 1
+        c.setFillColor(C_WHITE); c.rect(0, 0, W, H, fill=1, stroke=0)
+        cover_h = H * 0.42
+        c.setFillColor(C_BLUE_DK); c.rect(0, H - cover_h, W, cover_h, fill=1, stroke=0)
+        c.setFillColor(C_BLUE);    c.rect(0, H - cover_h, W, cover_h * 0.52, fill=1, stroke=0)
+
+        if logo_path:
+            try:
+                lw = 3.8 * cm
+                c.drawImage(ImageReader(logo_path), (W - lw) / 2,
+                            H - cover_h * 0.46, width=lw, height=lw, mask="auto")
+            except Exception:
+                pass
+
+        c.setFillColor(rl_colors.HexColor("#93c5fd")); c.setFont("Helvetica-Bold", 13)
+        c.drawCentredString(W / 2, H - cover_h * 0.20, "SYSPULSE")
+        c.setFillColor(C_WHITE); c.setFont("Helvetica-Bold", 28)
+        c.drawCentredString(W / 2, H - cover_h * 0.40, "Informe de Monitoreo")
+        c.setFillColor(rl_colors.HexColor("#bfdbfe")); c.setFont("Helvetica-Bold", 15)
+        c.drawCentredString(W / 2, H - cover_h * 0.59, hostname)
+
+        c.setStrokeColor(C_BLUE_MD); c.setLineWidth(3)
+        c.line(0, H - cover_h - 0.01 * cm, W, H - cover_h - 0.01 * cm)
+
+        info_y = H - cover_h - 1.2 * cm
+        c.setFillColor(C_BLUE_DK); c.setFont("Helvetica-Bold", 12)
+        c.drawString(2.0 * cm, info_y, "Datos del Equipo")
+        c.setStrokeColor(C_BLUE_MD); c.setLineWidth(2)
+        c.line(2.0 * cm, info_y - 0.18 * cm, W - 2.0 * cm, info_y - 0.18 * cm)
+
+        info_rows = [
+            ("Device ID",      device.device_id),
+            ("Hostname",       hostname),
+            ("OS",             device.os or "-"),
+            ("Ubicacion",      device.location or "-"),
+            ("Coordenadas",    f"{device.latitude if device.latitude is not None else '-'}, "
+                               f"{device.longitude if device.longitude is not None else '-'}"),
+            ("Rango de fechas", f"{s_local.strftime('%Y-%m-%d %H:%M')} -> "
+                                f"{e_local.strftime('%Y-%m-%d %H:%M')} (Bogota)"),
+            ("Total de puntos", str(len(rows))),
+        ]
+        iy = info_y - 0.62 * cm
+        for i, (lbl, val) in enumerate(info_rows):
+            rh = 0.72 * cm
+            if i % 2 == 0:
+                c.setFillColor(C_BLUE_XLT)
+                c.rect(1.8 * cm, iy - rh + 0.15 * cm, W - 3.6 * cm, rh, fill=1, stroke=0)
+            c.setFillColor(C_BLUE_DK); c.setFont("Helvetica-Bold", 9)
+            c.drawString(2.1 * cm, iy - 0.38 * cm, lbl)
+            c.setFillColor(C_DARK); c.setFont("Helvetica", 9)
+            c.drawString(2.1 * cm + 4.2 * cm, iy - 0.38 * cm, str(val))
+            iy -= rh
+
+        c.setFillColor(C_MUTED); c.setFont("Helvetica", 8)
+        c.drawCentredString(W / 2, 2.4 * cm,
+                            f"Informe generado el {generated_at.strftime('%Y-%m-%d %H:%M')} (hora Bogota)")
+        draw_footer(c, pnum[0], total_pages)
+        c.showPage()
+
+        # ── RESUMEN + CPU ─────────────────────────────────────────
+        new_page("Resumen Ejecutivo")
+        section_bar(c, H - 2.5 * cm, "Resumen del Periodo Analizado")
+
+        cards = [
+            ("CPU Promedio",  summary["cpu_avg"]),
+            ("CPU Maximo",    summary["cpu_max"]),
+            ("RAM Promedio",  summary["ram_avg"]),
+            ("RAM Maximo",    summary["ram_max"]),
+            ("DISK Promedio", summary["disk_avg"]),
+            ("DISK Maximo",   summary["disk_max"]),
+        ]
+        cw = (W - 4.0 * cm) / 3
+        ch = 1.85 * cm
+        cm_ = 0.32 * cm
+        ctop = H - 3.42 * cm
+        for i, (lbl, val) in enumerate(cards):
+            col, row = i % 3, i // 3
+            cx = 1.5 * cm + col * (cw + cm_)
+            cy = ctop - row * (ch + 0.28 * cm)
+            bg_c, fg_c = _card_colors(val)
+            c.setFillColor(bg_c); c.setStrokeColor(fg_c); c.setLineWidth(0.9)
+            c.roundRect(cx, cy - ch, cw - cm_, ch, 8, fill=1, stroke=1)
+            c.setFillColor(fg_c); c.setFont("Helvetica", 8)
+            c.drawString(cx + 0.28 * cm, cy - 0.58 * cm, lbl)
+            c.setFont("Helvetica-Bold", 17)
+            c.drawString(cx + 0.28 * cm, cy - 1.52 * cm, f"{val:.1f}%")
+
+        chart_top = ctop - 2 * ch - 0.88 * cm
+        c.setFillColor(C_BLUE_DK)
+        c.roundRect(1.5 * cm, chart_top - 0.1 * cm, W - 3.0 * cm, 0.62 * cm, 6, fill=1, stroke=0)
+        c.setFillColor(C_WHITE); c.setFont("Helvetica-Bold", 10)
+        c.drawString(2.1 * cm, chart_top + 0.13 * cm, "Uso de CPU en el Tiempo")
+        c.drawImage(ImageReader(io.BytesIO(cpu_png)),
+                    1.5 * cm, chart_top - 0.78 * cm - 6.5 * cm,
+                    width=W - 3.0 * cm, height=6.5 * cm, preserveAspectRatio=True, mask="auto")
+        finish_page()
+
+        # ── RAM + DISCO ───────────────────────────────────────────
+        new_page("Graficas de Rendimiento")
+        yp = H - 2.5 * cm
+        for png, title_chart in [(ram_png, "Uso de RAM en el Tiempo"), (disk_png, "Uso de DISCO en el Tiempo")]:
+            c.setFillColor(C_BLUE_DK)
+            c.roundRect(1.5 * cm, yp - 0.1 * cm, W - 3.0 * cm, 0.62 * cm, 6, fill=1, stroke=0)
+            c.setFillColor(C_WHITE); c.setFont("Helvetica-Bold", 10)
+            c.drawString(2.1 * cm, yp + 0.13 * cm, title_chart)
+            c.drawImage(ImageReader(io.BytesIO(png)),
+                        1.5 * cm, yp - 0.78 * cm - 7.5 * cm,
+                        width=W - 3.0 * cm, height=7.5 * cm, preserveAspectRatio=True, mask="auto")
+            yp -= 7.5 * cm + 1.85 * cm
+        finish_page()
+
+        # ── TOP PROCESOS ──────────────────────────────────────────
+        new_page("Top Procesos")
+
+        def draw_proc_v2(title: str, procs: List[dict], x0: float, y0_: float, avw: float) -> float:
+            c.setFillColor(C_BLUE_DK)
+            c.roundRect(x0, y0_ - 0.1 * cm, avw, 0.62 * cm, 6, fill=1, stroke=0)
+            c.setFillColor(C_WHITE); c.setFont("Helvetica-Bold", 10)
+            c.drawString(x0 + 0.3 * cm, y0_ + 0.13 * cm, title)
+            col_hdrs  = ["PID", "Proceso", "CPU%", "RAM (GB)"]
+            col_xs_   = [x0 + 0.2 * cm, x0 + 1.5 * cm, x0 + avw - 4.1 * cm, x0 + avw - 2.2 * cm]
+            hdr_y = y0_ - 0.72 * cm
+            c.setFillColor(C_BLUE_LT)
+            c.rect(x0, hdr_y - 0.3 * cm, avw, 0.56 * cm, fill=1, stroke=0)
+            c.setFillColor(C_BLUE_DK); c.setFont("Helvetica-Bold", 8)
+            for hdr, hx in zip(col_hdrs, col_xs_):
+                c.drawString(hx, hdr_y - 0.14 * cm, hdr)
+            ry = hdr_y - 0.62 * cm
+            rh = 0.48 * cm
+            procs_ = (procs or [])[:10]
+            if not procs_:
+                c.setFillColor(C_MUTED); c.setFont("Helvetica", 8)
+                c.drawString(x0 + 0.3 * cm, ry, "Sin datos disponibles")
+                return ry - 0.6 * cm
+            for idx_, p in enumerate(procs_):
+                cpu_v  = float(p.get("cpu", 0) or 0)
+                ram_gb = float(p.get("rss", 0) or 0) / (1024 ** 3)
+                if idx_ % 2 == 0:
+                    c.setFillColor(C_GRAY_ALT)
+                    c.rect(x0, ry - rh + 0.1 * cm, avw, rh, fill=1, stroke=0)
+                c.setFillColor(C_DARK); c.setFont("Helvetica", 8)
+                c.drawString(col_xs_[0], ry, str(p.get("pid", "")))
+                c.drawString(col_xs_[1], ry, str(p.get("name", "-"))[:30])
+                if cpu_v > 80:
+                    c.setFillColor(C_RED_FG); c.setFont("Helvetica-Bold", 8)
+                elif cpu_v > 60:
+                    c.setFillColor(C_ORG_FG); c.setFont("Helvetica-Bold", 8)
+                else:
+                    c.setFillColor(C_DARK); c.setFont("Helvetica", 8)
+                c.drawString(col_xs_[2], ry, f"{cpu_v:.1f}")
+                c.setFillColor(C_DARK); c.setFont("Helvetica", 8)
+                c.drawString(col_xs_[3], ry, f"{ram_gb:.2f}")
+                ry -= rh
+            c.setStrokeColor(C_LINE); c.setLineWidth(0.5)
+            c.line(x0, ry + 0.06 * cm, x0 + avw, ry + 0.06 * cm)
+            return ry
+
+        avw = W - 3.0 * cm
+        yp = H - 2.3 * cm
+        yp = draw_proc_v2("Top CPU - Procesos por uso de procesador", top_cpu_procs, 1.5 * cm, yp, avw)
+        yp -= 0.85 * cm
+        draw_proc_v2("Top RAM - Procesos por uso de memoria", top_ram_procs, 1.5 * cm, yp, avw)
+        finish_page()
+
+        # ── METRICAS ──────────────────────────────────────────────
+        new_page("Tabla de Metricas")
+        section_bar(c, H - 2.5 * cm, "Metricas del Periodo (ultimas 120 muestras)")
+
+        met_cols_x = [2.0 * cm, 7.6 * cm, 11.1 * cm, 14.6 * cm]
+        met_cols_w = [5.4 * cm, 3.3 * cm, 3.3 * cm, 3.3 * cm]
+        met_tbl_w  = sum(met_cols_w)
+
+        def draw_met_header(yy: float) -> float:
+            c.setFillColor(C_BLUE)
+            c.rect(met_cols_x[0] - 0.1 * cm, yy - 0.12 * cm, met_tbl_w + 0.2 * cm, 0.58 * cm, fill=1, stroke=0)
+            c.setFillColor(C_WHITE); c.setFont("Helvetica-Bold", 8)
+            for txt, cx in zip(["Hora (Bogota)", "CPU%", "RAM%", "DISK%"], met_cols_x):
+                c.drawString(cx, yy + 0.05 * cm, txt)
+            return yy - 0.64 * cm
+
+        yy = draw_met_header(H - 3.22 * cm)
+        sample = rows[-120:] if len(rows) > 120 else rows
+
+        for idx_, r in enumerate(sample):
+            if yy < 2.6 * cm:
+                finish_page()
+                new_page("Tabla de Metricas (cont.)")
+                yy = draw_met_header(H - 2.3 * cm)
+            tsb   = to_bogota(r.ts) or r.ts
+            cpu_v = float(r.cpu or 0)
+            ram_v = pct(r.ram_used or 0, r.ram_total or 0)
+            dsk_v = pct(r.disk_used or 0, r.disk_total or 0)
+            rh    = 0.42 * cm
+            if idx_ % 2 == 0:
+                c.setFillColor(C_GRAY_ALT)
+                c.rect(met_cols_x[0] - 0.1 * cm, yy - rh + 0.1 * cm, met_tbl_w + 0.2 * cm, rh, fill=1, stroke=0)
+            c.setFillColor(C_DARK); c.setFont("Helvetica", 7.5)
+            c.drawString(met_cols_x[0], yy, tsb.strftime("%Y-%m-%d %H:%M:%S"))
+            for val, cx, cw_ in [(cpu_v, met_cols_x[1], met_cols_w[1]),
+                                  (ram_v, met_cols_x[2], met_cols_w[2]),
+                                  (dsk_v, met_cols_x[3], met_cols_w[3])]:
+                if val > 80:
+                    c.setFillColor(C_RED_BG)
+                    c.rect(cx - 0.1 * cm, yy - rh + 0.1 * cm, cw_, rh, fill=1, stroke=0)
+                    c.setFillColor(C_RED_FG); c.setFont("Helvetica-Bold", 7.5)
+                elif val > 60:
+                    c.setFillColor(C_ORG_BG)
+                    c.rect(cx - 0.1 * cm, yy - rh + 0.1 * cm, cw_, rh, fill=1, stroke=0)
+                    c.setFillColor(C_ORG_FG); c.setFont("Helvetica-Bold", 7.5)
+                else:
+                    c.setFillColor(C_DARK); c.setFont("Helvetica", 7.5)
+                c.drawString(cx, yy, f"{val:.1f}")
+            yy -= rh
+
+        # ── INTERPRETACION ────────────────────────────────────────
+        if yy < 6.5 * cm:
+            finish_page()
+            new_page("Interpretacion")
+            yy = H - 2.3 * cm
+        else:
+            yy -= 0.65 * cm
+
+        section_bar(c, yy, "Interpretacion de Resultados")
+        yy -= 0.88 * cm
+
+        for idx_, item in enumerate(interpretation):
+            sev = _severity(item)
+            if sev == "critical":
+                icon, ibg, ifg = "[X]", C_RED_BG,   C_RED_FG
+            elif sev == "warning":
+                icon, ibg, ifg = "[!]", C_ORG_BG,   C_ORG_FG
+            else:
+                icon, ibg, ifg = "[+]", C_GREEN_BG, C_GREEN_FG
+            lines_ = _wrap(item, 100)
+            bh = len(lines_) * 0.40 * cm + 0.38 * cm
+            if yy - bh < 2.6 * cm:
+                finish_page()
+                new_page("Interpretacion (cont.)")
+                yy = H - 2.3 * cm
+            bg_c = ibg if idx_ % 2 == 0 else C_GRAY_LT
+            c.setFillColor(bg_c)
+            c.roundRect(1.5 * cm, yy - bh, W - 3.0 * cm, bh, 4, fill=1, stroke=0)
+            c.setFillColor(ifg); c.setFont("Helvetica-Bold", 9)
+            c.drawString(1.78 * cm, yy - 0.33 * cm, icon)
+            c.setFillColor(C_DARK); c.setFont("Helvetica", 8.5)
+            ty = yy - 0.33 * cm
+            for ln in lines_:
+                c.drawString(2.55 * cm, ty, ln)
+                ty -= 0.40 * cm
+            yy -= bh + 0.14 * cm
+
+        draw_footer(c, pnum[0], total_pages)
+        c.save()
+        return pnum[0]
+
+    # Doble pasada: primera para contar paginas, segunda para renderizar con footer correcto
+    total = _draw_all(io.BytesIO(), 999)
+    final_buf = io.BytesIO()
+    _draw_all(final_buf, total)
+    return final_buf.getvalue()
 
 
 def make_xlsx_report(device: Device, start_utc: datetime, end_utc: datetime, rows: List[Metric]) -> bytes:
     ensure_export_libs()
+    from openpyxl.styles import Border, Side
+    from openpyxl.formatting.rule import CellIsRule
 
     hostname = device.hostname or device.device_id
-    summary = build_summary(rows)
+    summary  = build_summary(rows)
+    s_local  = to_bogota(start_utc) or start_utc
+    e_local  = to_bogota(end_utc)   or end_utc
+    gen_at   = to_bogota(now_utc_aware()) or now_utc_aware()
+    interpretation = build_report_interpretation(summary, rows, device)
+
+    # ── Estilos comunes ───────────────────────────────────────────
+    FNT = "Calibri"
+
+    def _fill(h: str) -> PatternFill:
+        return PatternFill("solid", fgColor=h)
+
+    def _font(bold=False, size=10, color="000000") -> Font:
+        return Font(name=FNT, bold=bold, size=size, color=color)
+
+    def _thin_border() -> Border:
+        s = Side(style="thin", color="CBD5E1")
+        return Border(left=s, right=s, top=s, bottom=s)
+
+    AL_C = Alignment(horizontal="center", vertical="center")
+    AL_L = Alignment(horizontal="left",   vertical="center")
+    AL_W = Alignment(horizontal="left",   vertical="top",  wrap_text=True)
+
+    F_BLUE_DK  = _fill("1E3A8A"); F_BLUE   = _fill("2563EB")
+    F_BLUE_LT  = _fill("DBEAFE"); F_BX_LT  = _fill("EAF2FF")
+    F_GREEN    = _fill("DCFCE7"); F_ORANGE = _fill("FFEDD5")
+    F_RED      = _fill("FEE2E2"); F_GRAY   = _fill("F1F5F9")
+    F_WHITE    = _fill("FFFFFF")
+
+    # Fills para formato condicional
+    CF_RED_F   = _fill("FFCCCC"); CF_ORG_F = _fill("FFE0B2"); CF_GRN_F = _fill("D1FAE5")
+
+    def _summary_fill(val: float):
+        if val > 80: return F_RED,    _font(bold=True, color="991B1B", size=12)
+        if val > 60: return F_ORANGE, _font(bold=True, color="9A3412", size=12)
+        return F_GREEN, _font(bold=True, color="166534", size=12)
+
+    def _hdr_cell(ws, row, col, val):
+        c = ws.cell(row=row, column=col, value=val)
+        c.fill = F_BLUE; c.font = _font(bold=True, color="FFFFFF", size=11)
+        c.alignment = AL_C; c.border = _thin_border()
+        return c
+
+    def _val_cell(ws, row, col, val, fill=None, font=None, align=None):
+        c = ws.cell(row=row, column=col, value=val)
+        c.fill   = fill  or F_WHITE
+        c.font   = font  or _font()
+        c.alignment = align or AL_L
+        c.border = _thin_border()
+        return c
 
     wb = Workbook()
-    ws_sum = wb.active
-    ws_sum.title = "Resumen"
 
-    title_font = Font(bold=True, size=14)
-    h_font = Font(bold=True, size=11)
-    muted_fill = PatternFill("solid", fgColor="EAF2FF")
-    header_fill = PatternFill("solid", fgColor="2563EB")
-    header_font = Font(bold=True, color="FFFFFF")
-    center = Alignment(horizontal="center", vertical="center")
-    left = Alignment(horizontal="left", vertical="center")
+    # ── HOJA 1: RESUMEN ───────────────────────────────────────────
+    ws1 = wb.active
+    ws1.title = "Resumen"
+    ws1.sheet_view.showGridLines = False
 
-    ws_sum["A1"] = "SysPulse - Informe por PC"
-    ws_sum["A1"].font = title_font
+    ws1.merge_cells("A1:F1")
+    c = ws1["A1"]
+    c.value = "SysPulse — Informe de Monitoreo de Rendimiento"
+    c.fill = F_BLUE_DK; c.font = _font(bold=True, size=16, color="FFFFFF"); c.alignment = AL_C
+    ws1.row_dimensions[1].height = 36
 
-    s_local = to_bogota(start_utc) or start_utc
-    e_local = to_bogota(end_utc) or end_utc
+    ws1.merge_cells("A2:F2")
+    c = ws1["A2"]
+    c.value = f"Equipo: {hostname}  ·  Generado: {gen_at.strftime('%Y-%m-%d %H:%M')} (Bogota)"
+    c.fill = F_BLUE_LT; c.font = _font(size=10, color="1E3A8A"); c.alignment = AL_C
+    ws1.row_dimensions[2].height = 20
 
-    ws_sum["A3"] = "Device ID:"
-    ws_sum["B3"] = device.device_id
-    ws_sum["A4"] = "Hostname:"
-    ws_sum["B4"] = hostname
-    ws_sum["A5"] = "OS:"
-    ws_sum["B5"] = device.os or "-"
-    ws_sum["A6"] = "Ubicación:"
-    ws_sum["B6"] = device.location or "-"
-    ws_sum["A7"] = "Latitud:"
-    ws_sum["B7"] = device.latitude
-    ws_sum["A8"] = "Longitud:"
-    ws_sum["B8"] = device.longitude
-    ws_sum["A9"] = "Rango (Bogotá):"
-    ws_sum["B9"] = f"{s_local.strftime('%Y-%m-%d %H:%M')} → {e_local.strftime('%Y-%m-%d %H:%M')}"
-    ws_sum["A10"] = "Puntos:"
-    ws_sum["B10"] = len(rows)
+    ws1.merge_cells("A4:F4")
+    c = ws1["A4"]
+    c.value = "Datos del Equipo"
+    c.fill = F_BLUE; c.font = _font(bold=True, color="FFFFFF", size=11); c.alignment = AL_C
+    ws1.row_dimensions[4].height = 22
 
-    for r in range(3, 11):
-        ws_sum[f"A{r}"].font = h_font
-        ws_sum[f"A{r}"].fill = muted_fill
-        ws_sum[f"A{r}"].alignment = left
-        ws_sum[f"B{r}"].alignment = left
-
-    ws_sum["A12"] = "Resumen"
-    ws_sum["A12"].font = Font(bold=True, size=12)
-
-    headers = ["Métrica", "Promedio", "Máximo"]
-    ws_sum.append([])
-    ws_sum.append(headers)
-    for col, val in enumerate(headers, start=1):
-        cell = ws_sum.cell(row=14, column=col, value=val)
-        cell.fill = header_fill
-        cell.font = header_font
-        cell.alignment = center
-
-    rows_sum = [
-        ("CPU (%)", summary["cpu_avg"], summary["cpu_max"]),
-        ("RAM (%)", summary["ram_avg"], summary["ram_max"]),
-        ("DISCO (%)", summary["disk_avg"], summary["disk_max"]),
+    dev_rows = [
+        ("Device ID",          device.device_id),
+        ("Hostname",           hostname),
+        ("Sistema Operativo",  device.os or "-"),
+        ("Ubicacion",          device.location or "-"),
+        ("Latitud",            str(device.latitude)  if device.latitude  is not None else "-"),
+        ("Longitud",           str(device.longitude) if device.longitude is not None else "-"),
+        ("Rango (Bogota)",     f"{s_local.strftime('%Y-%m-%d %H:%M')} -> {e_local.strftime('%Y-%m-%d %H:%M')}"),
+        ("Total de puntos",    str(len(rows))),
     ]
-    for i, (name, avg_v, max_v) in enumerate(rows_sum, start=15):
-        ws_sum.cell(row=i, column=1, value=name)
-        ws_sum.cell(row=i, column=2, value=float(avg_v))
-        ws_sum.cell(row=i, column=3, value=float(max_v))
+    for i, (lbl, val) in enumerate(dev_rows):
+        r = 5 + i
+        rf = F_BX_LT if i % 2 == 0 else F_WHITE
+        _val_cell(ws1, r, 1, lbl, fill=rf, font=_font(bold=True, color="1E3A8A", size=11), align=AL_L)
+        c2 = ws1.cell(row=r, column=2, value=val)
+        c2.fill = rf; c2.font = _font(size=10); c2.alignment = AL_L; c2.border = _thin_border()
+        ws1.merge_cells(start_row=r, start_column=2, end_row=r, end_column=6)
+        ws1.row_dimensions[r].height = 20
 
-    for col in range(1, 4):
-        ws_sum.column_dimensions[get_column_letter(col)].width = 20
+    card_hdr = 5 + len(dev_rows) + 2
+    ws1.merge_cells(f"A{card_hdr}:F{card_hdr}")
+    c = ws1.cell(row=card_hdr, column=1, value="Resumen de Metricas")
+    c.fill = F_BLUE; c.font = _font(bold=True, color="FFFFFF", size=11); c.alignment = AL_C
+    ws1.row_dimensions[card_hdr].height = 22
 
-    ws = wb.create_sheet("Métricas")
-    m_headers = ["TS (Bogotá)", "CPU %", "RAM %", "RAM usado (GB)", "RAM total (GB)", "DISCO %", "DISCO usado (GB)", "DISCO total (GB)", "Uptime (s)"]
-    ws.append(m_headers)
-    for col, val in enumerate(m_headers, start=1):
-        cell = ws.cell(row=1, column=col, value=val)
-        cell.fill = header_fill
-        cell.font = header_font
-        cell.alignment = center
+    card_names = ["CPU Promedio", "CPU Maximo", "RAM Promedio", "RAM Maximo", "DISK Promedio", "DISK Maximo"]
+    card_vals  = [summary["cpu_avg"], summary["cpu_max"], summary["ram_avg"],
+                  summary["ram_max"], summary["disk_avg"], summary["disk_max"]]
 
-    for r in rows:
-        tsb = to_bogota(r.ts) or r.ts
-        ram_pct = pct(r.ram_used or 0, r.ram_total or 0)
-        disk_pct = pct(r.disk_used or 0, r.disk_total or 0)
-        ws.append([
+    for j, nm in enumerate(card_names, start=1):
+        c = ws1.cell(row=card_hdr + 1, column=j, value=nm)
+        c.fill = F_BLUE_LT; c.font = _font(bold=True, size=9, color="1E3A8A")
+        c.alignment = AL_C; c.border = _thin_border()
+        ws1.row_dimensions[card_hdr + 1].height = 18
+
+    for j, (nm, val) in enumerate(zip(card_names, card_vals), start=1):
+        fll, fnt = _summary_fill(val)
+        c = ws1.cell(row=card_hdr + 2, column=j, value=round(val, 1))
+        c.fill = fll; c.font = fnt; c.alignment = AL_C
+        c.number_format = '0.0"%"'; c.border = _thin_border()
+        ws1.row_dimensions[card_hdr + 2].height = 30
+
+    for col_l, w in [("A", 24), ("B", 18), ("C", 18), ("D", 18), ("E", 18), ("F", 18)]:
+        ws1.column_dimensions[col_l].width = w
+
+    # ── HOJA 2: METRICAS ─────────────────────────────────────────
+    ws2 = wb.create_sheet("Metricas")
+    ws2.sheet_view.showGridLines = False
+
+    m_hdrs = ["Hora (Bogota)", "CPU %", "RAM %", "RAM usado (GB)", "RAM total (GB)",
+              "DISCO %", "DISCO usado (GB)", "DISCO total (GB)", "Uptime (s)"]
+    for j, h in enumerate(m_hdrs, start=1):
+        _hdr_cell(ws2, 1, j, h)
+    ws2.row_dimensions[1].height = 22
+
+    for ri, r in enumerate(rows, start=2):
+        tsb      = to_bogota(r.ts) or r.ts
+        cpu_v    = float(r.cpu or 0)
+        ram_pct_ = pct(r.ram_used or 0, r.ram_total or 0)
+        dsk_pct_ = pct(r.disk_used or 0, r.disk_total or 0)
+        rf       = F_GRAY if ri % 2 == 0 else F_WHITE
+        row_data = [
             tsb.strftime("%Y-%m-%d %H:%M:%S"),
-            float(r.cpu or 0),
-            float(ram_pct),
-            float((r.ram_used or 0) / (1024 * 1024 * 1024)),
-            float((r.ram_total or 0) / (1024 * 1024 * 1024)),
-            float(disk_pct),
-            float((r.disk_used or 0) / (1024 * 1024 * 1024)),
-            float((r.disk_total or 0) / (1024 * 1024 * 1024)),
-            float(r.uptime_sec or 0),
-        ])
+            round(cpu_v, 1), round(ram_pct_, 1),
+            round(float((r.ram_used  or 0) / (1024 ** 3)), 2),
+            round(float((r.ram_total or 0) / (1024 ** 3)), 2),
+            round(dsk_pct_, 1),
+            round(float((r.disk_used  or 0) / (1024 ** 3)), 2),
+            round(float((r.disk_total or 0) / (1024 ** 3)), 2),
+            round(float(r.uptime_sec or 0), 0),
+        ]
+        for ci, val in enumerate(row_data, start=1):
+            _val_cell(ws2, ri, ci, val, fill=rf, font=_font(size=9), align=AL_C)
+        ws2.row_dimensions[ri].height = 15
 
-    for col in range(1, len(m_headers) + 1):
-        ws.column_dimensions[get_column_letter(col)].width = 18
+    last_r = len(rows) + 1
+    for col_rng, col_idx in [("B", 2), ("C", 3), ("F", 6)]:
+        rng = f"{col_rng}2:{col_rng}{last_r}"
+        ws2.conditional_formatting.add(rng,
+            CellIsRule("greaterThan",    ["80"],       fill=CF_RED_F, font=_font(bold=True, color="991B1B")))
+        ws2.conditional_formatting.add(rng,
+            CellIsRule("between",        ["60", "80"], fill=CF_ORG_F, font=_font(bold=True, color="9A3412")))
+        ws2.conditional_formatting.add(rng,
+            CellIsRule("lessThanOrEqual",["60"],       fill=CF_GRN_F, font=_font(color="166534")))
 
-    # Interpretación debajo de la tabla de Métricas
-    interpretation = build_report_interpretation(summary, rows, device)
-    interp_start = ws.max_row + 3
-    ws.cell(row=interp_start, column=1, value="Interpretación de resultados")
-    ws.cell(row=interp_start, column=1).font = Font(bold=True, size=12)
-    ws.cell(row=interp_start, column=1).fill = PatternFill("solid", fgColor="DBEAFE")
-    ws.merge_cells(start_row=interp_start, start_column=1, end_row=interp_start, end_column=9)
+    ws2.freeze_panes = "A2"
+    ws2.auto_filter.ref = f"A1:{get_column_letter(len(m_hdrs))}{last_r}"
+    for i, w in enumerate([22, 10, 10, 14, 14, 10, 14, 14, 12], start=1):
+        ws2.column_dimensions[get_column_letter(i)].width = w
 
-    rr = interp_start + 1
-    for idx, txt in enumerate(interpretation, start=1):
-        ws.cell(row=rr, column=1, value=f"{idx}. {txt}")
-        ws.cell(row=rr, column=1).alignment = Alignment(wrap_text=True, vertical="top")
-        ws.merge_cells(start_row=rr, start_column=1, end_row=rr, end_column=9)
-        ws.row_dimensions[rr].height = 42
-        rr += 1
+    # ── HOJA 3: PROCESOS ─────────────────────────────────────────
+    top_cpu_xl, top_ram_xl = latest_processes_from_rows(rows)
+    ws3 = wb.create_sheet("Procesos")
+    ws3.sheet_view.showGridLines = False
 
-    ws_interp = wb.create_sheet("Interpretación")
-    ws_interp["A1"] = "Interpretación de resultados"
-    ws_interp["A1"].font = Font(bold=True, size=14)
-    ws_interp["A1"].fill = PatternFill("solid", fgColor="DBEAFE")
-    ws_interp["A3"] = "Equipo"
-    ws_interp["B3"] = hostname
-    ws_interp["A4"] = "Rango"
-    ws_interp["B4"] = f"{s_local.strftime('%Y-%m-%d %H:%M')} → {e_local.strftime('%Y-%m-%d %H:%M')}"
-    ws_interp["A6"] = "Detalle"
-    ws_interp["A6"].font = Font(bold=True)
-    for idx, txt in enumerate(interpretation, start=1):
-        i = idx + 6
-        ws_interp.cell(row=i, column=1, value=f"{idx}. {txt}")
-        ws_interp.cell(row=i, column=1).alignment = Alignment(wrap_text=True, vertical="top")
-        ws_interp.row_dimensions[i].height = 48
-    ws_interp.column_dimensions["A"].width = 120
-    ws_interp.column_dimensions["B"].width = 35
+    ws3.merge_cells("A1:D1")
+    c = ws3["A1"]
+    c.value = "Top Procesos — Ultimo Punto del Rango"
+    c.fill = F_BLUE_DK; c.font = _font(bold=True, color="FFFFFF", size=13); c.alignment = AL_C
+    ws3.row_dimensions[1].height = 28
 
-    top_cpu, top_ram = latest_processes_from_rows(rows)
-    wsp = wb.create_sheet("Procesos")
-    wsp["A1"] = "Top Procesos (último punto del rango)"
-    wsp["A1"].font = Font(bold=True, size=12)
-
-    def write_proc_block(title: str, procs: List[dict], start_row: int) -> int:
-        wsp[f"A{start_row}"] = title
-        wsp[f"A{start_row}"].font = Font(bold=True, size=11)
-        headers_ = ["PID", "Nombre", "CPU %", "RAM (GB)"]
-        for j, h in enumerate(headers_, start=1):
-            cell = wsp.cell(row=start_row + 1, column=j, value=h)
-            cell.fill = header_fill
-            cell.font = header_font
-            cell.alignment = center
-
-        row_i = start_row + 2
+    def _proc_block(title: str, procs: list, start: int) -> int:
+        ws3.merge_cells(start_row=start, start_column=1, end_row=start, end_column=4)
+        c_ = ws3.cell(row=start, column=1, value=title)
+        c_.fill = F_BLUE_DK; c_.font = _font(bold=True, color="FFFFFF", size=12); c_.alignment = AL_C
+        ws3.row_dimensions[start].height = 24
+        for j, h in enumerate(["PID", "Nombre", "CPU %", "RAM (GB)"], start=1):
+            _hdr_cell(ws3, start + 1, j, h)
+        ws3.row_dimensions[start + 1].height = 20
         if not procs:
-            wsp.cell(row=row_i, column=1, value="Sin datos")
-            return row_i + 2
+            ws3.merge_cells(start_row=start + 2, start_column=1, end_row=start + 2, end_column=4)
+            ws3.cell(row=start + 2, column=1, value="Sin datos disponibles").fill = F_GRAY
+            return start + 4
+        nxt = start + 2
+        for pi, p in enumerate(procs[:15]):
+            cpu_v_ = float(p.get("cpu", 0) or 0)
+            rss_gb = float(p.get("rss", 0) or 0) / (1024 ** 3)
+            rf_    = F_GRAY if pi % 2 == 0 else F_WHITE
+            for j, val in enumerate([int(p.get("pid", 0) or 0), str(p.get("name", "-")),
+                                     round(cpu_v_, 1), round(rss_gb, 3)], start=1):
+                _val_cell(ws3, nxt, j, val, fill=rf_, font=_font(size=9),
+                          align=AL_L if j == 2 else AL_C)
+            # Resaltar CPU alta
+            cpu_cell = ws3.cell(row=nxt, column=3)
+            if cpu_v_ > 80:
+                cpu_cell.fill = CF_RED_F; cpu_cell.font = _font(bold=True, color="991B1B", size=9)
+            elif cpu_v_ > 60:
+                cpu_cell.fill = CF_ORG_F; cpu_cell.font = _font(bold=True, color="9A3412", size=9)
+            ws3.row_dimensions[nxt].height = 18
+            nxt += 1
+        return nxt + 2
 
-        for p in procs[:15]:
-            rss = float(p.get("rss", 0) or 0)
-            wsp.append([
-                int(p.get("pid", 0) or 0),
-                str(p.get("name", "-")),
-                float(p.get("cpu", 0) or 0),
-                float(rss / (1024 * 1024 * 1024)),
-            ])
-            row_i += 1
+    nxt_row = _proc_block("Top CPU — Mayor Uso de Procesador", top_cpu_xl, 3)
+    _proc_block("Top RAM — Mayor Uso de Memoria", top_ram_xl, nxt_row)
+    for i, w in enumerate([10, 28, 12, 14], start=1):
+        ws3.column_dimensions[get_column_letter(i)].width = w
 
-        return row_i + 2
+    # ── HOJA 4: INTERPRETACION ────────────────────────────────────
+    ws4 = wb.create_sheet("Interpretacion")
+    ws4.sheet_view.showGridLines = False
 
-    next_row = write_proc_block("Top CPU", top_cpu, 3)
-    write_proc_block("Top RAM", top_ram, next_row)
+    ws4.merge_cells("A1:C1")
+    c = ws4["A1"]
+    c.value = "Interpretacion de Resultados"
+    c.fill = F_BLUE_DK; c.font = _font(bold=True, color="FFFFFF", size=14); c.alignment = AL_C
+    ws4.row_dimensions[1].height = 32
 
-    for col in range(1, 5):
-        wsp.column_dimensions[get_column_letter(col)].width = 24
+    ws4.merge_cells("A2:C2")
+    c = ws4["A2"]
+    c.value = f"{hostname}  ·  {s_local.strftime('%Y-%m-%d %H:%M')} -> {e_local.strftime('%Y-%m-%d %H:%M')}"
+    c.fill = F_BLUE_LT; c.font = _font(size=10, color="1E3A8A"); c.alignment = AL_C
+    ws4.row_dimensions[2].height = 20
 
-    ws_ch = wb.create_sheet("Gráficas")
-    ws_ch["A1"] = "Gráficas (estilo rendimiento)"
-    ws_ch["A1"].font = Font(bold=True, size=12)
+    for j, h in enumerate(["Estado", "Detalle", ""], start=1):
+        _hdr_cell(ws4, 3, j, h)
+    ws4.row_dimensions[3].height = 20
 
-    xs = [r.ts if (r.ts.tzinfo is not None) else r.ts.replace(tzinfo=timezone.utc) for r in rows]
-    cpu_series = [float(r.cpu or 0) for r in rows]
-    ram_series = [pct(r.ram_used or 0, r.ram_total or 0) for r in rows]
-    disk_series = [pct(r.disk_used or 0, r.disk_total or 0) for r in rows]
+    def _sev_xl(text: str) -> str:
+        t = text.lower()
+        if any(k in t for k in ["critico", "crítico", "saturacion", "ampliar", "liberar"]):
+            return "critical"
+        if any(k in t for k in ["elevado", "alto", "considerable", "conviene", "recomendacion", "recomendación"]):
+            return "warning"
+        return "ok"
 
-    cpu_png = render_taskmgr_line_chart("CPU (%)", xs, cpu_series)
-    ram_png = render_taskmgr_line_chart("RAM (%)", xs, ram_series)
-    disk_png = render_taskmgr_line_chart("DISCO (%)", xs, disk_series)
+    for i, txt in enumerate(interpretation):
+        r = 4 + i
+        sev = _sev_xl(txt)
+        if sev == "critical":
+            icon, rf_, fc = "[X]", F_RED,    "991B1B"
+        elif sev == "warning":
+            icon, rf_, fc = "[!]", F_ORANGE, "9A3412"
+        else:
+            icon, rf_, fc = "[+]", F_GREEN,  "166534"
+        c_icon = ws4.cell(row=r, column=1, value=icon)
+        c_icon.fill = rf_; c_icon.font = _font(bold=True, color=fc, size=11)
+        c_icon.alignment = AL_C; c_icon.border = _thin_border()
+        ws4.merge_cells(start_row=r, start_column=2, end_row=r, end_column=3)
+        c_txt = ws4.cell(row=r, column=2, value=txt)
+        c_txt.fill = rf_; c_txt.font = _font(size=10); c_txt.alignment = AL_W
+        c_txt.border = _thin_border()
+        ws4.row_dimensions[r].height = 52
+
+    ws4.column_dimensions["A"].width = 10
+    ws4.column_dimensions["B"].width = 95
+    ws4.column_dimensions["C"].width = 5
+
+    # ── HOJA 5: GRAFICAS ─────────────────────────────────────────
+    xs_xl = [r.ts if (r.ts.tzinfo is not None) else r.ts.replace(tzinfo=timezone.utc) for r in rows]
+    cpu_png_xl  = render_taskmgr_line_chart("CPU (%)",   xs_xl, [float(r.cpu or 0) for r in rows])
+    ram_png_xl  = render_taskmgr_line_chart("RAM (%)",   xs_xl, [pct(r.ram_used or 0, r.ram_total or 0) for r in rows])
+    disk_png_xl = render_taskmgr_line_chart("DISCO (%)", xs_xl, [pct(r.disk_used or 0, r.disk_total or 0) for r in rows])
+
+    ws5 = wb.create_sheet("Graficas")
+    ws5.sheet_view.showGridLines = False
+    ws5.merge_cells("A1:M1")
+    c = ws5["A1"]
+    c.value = "Graficas de Rendimiento — SysPulse"
+    c.fill = F_BLUE_DK; c.font = _font(bold=True, color="FFFFFF", size=14); c.alignment = AL_C
+    ws5.row_dimensions[1].height = 28
 
     tmp_files = []
     try:
-        for idx, (png, anchor) in enumerate([(cpu_png, "A3"), (ram_png, "A20"), (disk_png, "A37")], start=1):
-            tf = tempfile.NamedTemporaryFile(delete=False, suffix=f"_chart_{idx}.png")
-            tf.write(png)
-            tf.flush()
-            tf.close()
+        for idx, (png, anchor) in enumerate(
+                [(cpu_png_xl, "A3"), (ram_png_xl, "A23"), (disk_png_xl, "A43")], start=1):
+            tf = tempfile.NamedTemporaryFile(delete=False, suffix=f"_xl_chart_{idx}.png")
+            tf.write(png); tf.flush(); tf.close()
             tmp_files.append(tf.name)
             img = XLImage(tf.name)
-            img.width = 880
-            img.height = 240
-            ws_ch.add_image(img, anchor)
+            img.width = 920; img.height = 270
+            ws5.add_image(img, anchor)
     finally:
         pass
 
     out = io.BytesIO()
     wb.save(out)
-
     for f in tmp_files:
-        try:
-            os.unlink(f)
-        except Exception:
-            pass
-
+        try: os.unlink(f)
+        except Exception: pass
     return out.getvalue()
 
 
