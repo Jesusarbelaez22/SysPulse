@@ -4,100 +4,53 @@
 
 ---
 
-## Descripción
+# SysPulse
 
-**SysPulse** es una plataforma web de monitoreo en tiempo real que permite supervisar múltiples equipos (PCs), visualizar su estado y generar reportes de forma centralizada.
-
-Fue desarrollada como una solución para el monitoreo de equipos dentro de una red, permitiendo:
-
-- Visualizar el estado de cada dispositivo  
-- Analizar métricas del sistema  
-- Ubicar equipos mediante mapa  
-- Generar reportes exportables  
+SysPulse es una plataforma web que permite monitorear en tiempo real los computadores conectados a una red. Desde una sola pantalla se puede ver cuáles equipos están encendidos, revisar sus métricas y descargar reportes con el historial de cada uno.
 
 ---
 
-## Características principales
+## ¿Qué hace?
 
-### Gestión de equipos
-- Registro y visualización de PCs  
-- Selección de equipos  
-- Eliminación de dispositivos  
-
-### Monitoreo en tiempo real
-- Estado: **Online / Offline**  
-- Último reporte recibido  
-- Información del sistema  
-
-### Mapa de equipos
-- Visualización geográfica de dispositivos  
-- Identificación por estado:
-  - 🟢 Online  
-  - 🔴 Offline  
-
-### Exportación de informes
-- Generación en **PDF y Excel**  
-- Consulta por día o rango de fechas  
-- Incluye estado, historial y métricas  
-
-### Configuración
-- Zona horaria  
-- Idioma (Español / Inglés)  
-- Tema (Claro, Oscuro, Azul)  
-
-### Seguridad
-- Inicio de sesión  
-- Confirmación de acciones críticas  
-- Cierre de sesión seguro  
+- Muestra qué computadores están en línea y cuáles no
+- Permite ver información del sistema de cada equipo (CPU, memoria, disco, etc.)
+- Ubica los equipos en un mapa según su ubicación en la red
+- Genera reportes exportables en PDF y Excel
+- Tiene inicio de sesión para proteger el acceso
+- Permite cambiar el tema visual (claro, oscuro o azul) y el idioma
 
 ---
 
-## Tecnologías utilizadas
+## ¿Cómo está organizado el proyecto?
 
-- HTML5  
-- CSS3  
-- JavaScript  
-- Python (server.py)  
-- Google Maps  
+El repositorio tiene dos carpetas principales:
 
----
-
-## Estructura del proyecto
-
-```
-SysPulse/
-│
-├── pc-agent/        # Agente instalado en los equipos
-├── pc-monitor/      # Lógica de monitoreo
-├── templates/       # HTML (app, login, etc.)
-├── static/          # CSS, JS, imágenes
-├── server.py        # Backend principal
-└── README.md
-```
+- **pc-monitor**: contiene el servidor y la interfaz web. Desde aquí se ejecuta todo el sistema y se accede al panel de control.
+- **pc-agent**: contiene el agente que se instala en cada computador que se quiere monitorear. Este agente envía la información del equipo al servidor.
 
 ---
 
-## Instalación y ejecución
+## ¿Cómo se ejecuta?
 
-Clona el repositorio:
+Primero, clonar el repositorio:
 
-```bash
-git clone https://github.com/tu-usuario/SysPulse.git
+```
+git clone https://github.com/JesusArbelaez/SysPulse.git
 ```
 
-Ingresa al proyecto:
+Entrar a la carpeta del monitor:
 
-```bash
-cd SysPulse
+```
+cd SysPulse/pc-monitor
 ```
 
-Ejecuta el servidor:
+Ejecutar el servidor:
 
-```bash
+```
 python server.py
 ```
 
-Abre en el navegador:
+Abrir en el navegador:
 
 ```
 http://127.0.0.1:8000
@@ -105,38 +58,22 @@ http://127.0.0.1:8000
 
 ---
 
-## Uso básico
+## Tecnologías usadas
 
-- Inicia sesión en la plataforma  
-- Visualiza o registra equipos  
-- Selecciona un PC para ver detalles  
-- Usa el dashboard para analizar métricas  
-- Exporta reportes en PDF o Excel  
+- Python
+- Flask
+- HTML
+- CSS
+- JavaScript
 
 ---
 
 ## Autores
 
-**Jesús David Arbelaez Castro**  
- jesus.arbelaez00@usc.edu.co  
- 3113437723  
+**Jesús David Arbelaez Castro**
+jesus.arbelaez00@usc.edu.co
 
-**Joan Sebastián Aguirre Drombo**  
- joan.aguirre00@usc.edu.co  
- 3148765216  
+**Joan Sebastián Aguirre Drombo**
+joan.aguirre00@usc.edu.co
 
- Estudiantes de Ingeniería en Sistemas  
- Universidad Santiago de Cali  
-
----
-
-## Estado del proyecto
-
- Proyecto funcional  
- En mejoras visuales y optimización  
-
----
-
-## Notas
-
-Este proyecto fue desarrollado como parte de la formación académica, enfocado en el desarrollo de aplicaciones web para monitoreo de sistemas y análisis de datos.
+Estudiantes de Ingeniería en Sistemas — Universidad Santiago de Cali
