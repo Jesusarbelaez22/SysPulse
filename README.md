@@ -1,79 +1,167 @@
 <p align="center">
-  <img src="pc-monitor/static/Logotipo.png" width="450">
+  <img src="pc-monitor/static/Logotipo.png" width="420" alt="SysPulse Logo">
+</p>
+
+<h1 align="center">SysPulse</h1>
+
+<p align="center">
+  <strong>Real-time web monitoring platform for networked computers</strong>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.10+-3776AB?style=flat-square&logo=python&logoColor=white">
+  <img src="https://img.shields.io/badge/FastAPI-0.100+-009688?style=flat-square&logo=fastapi&logoColor=white">
+  <img src="https://img.shields.io/badge/SQLite-embedded-003B57?style=flat-square&logo=sqlite&logoColor=white">
+  <img src="https://img.shields.io/badge/Frontend-Vanilla_JS-F7DF1E?style=flat-square&logo=javascript&logoColor=black">
+  <img src="https://img.shields.io/badge/License-MIT-green?style=flat-square">
 </p>
 
 ---
 
-# SysPulse
+## Overview
 
-SysPulse es una plataforma web que permite monitorear en tiempo real los computadores conectados a una red. Desde una sola pantalla se puede ver cuáles equipos están encendidos, revisar sus métricas y descargar reportes con el historial de cada uno.
-
----
-
-## ¿Qué hace?
-
-- Muestra qué computadores están en línea y cuáles no
-- Permite ver información del sistema de cada equipo (CPU, memoria, disco, etc.)
-- Ubica los equipos en un mapa según su ubicación en la red
-- Genera reportes exportables en PDF y Excel
-- Tiene inicio de sesión para proteger el acceso
-- Permite cambiar el tema visual (claro, oscuro o azul) y el idioma
+SysPulse is a lightweight, self-hosted web application that gives you a live view of every computer on your network from a single browser tab. A small agent installed on each machine reports its hardware metrics every few seconds; the central server stores the data and serves a responsive dashboard where you can inspect, compare, and export the health of your entire fleet.
 
 ---
 
-## ¿Cómo está organizado el proyecto?
+## Features
 
-El repositorio tiene dos carpetas principales:
-
-- **pc-monitor**: contiene el servidor y la interfaz web. Desde aquí se ejecuta todo el sistema y se accede al panel de control.
-- **pc-agent**: contiene el agente que se instala en cada computador que se quiere monitorear. Este agente envía la información del equipo al servidor.
+| Category | Details |
+|---|---|
+| **Live monitoring** | CPU, RAM, disk, network, uptime — updated in real time via polling |
+| **Fleet view** | Online/offline status for all registered machines at a glance |
+| **Network map** | Visual layout of devices by network location |
+| **Alerts** | Configurable thresholds that trigger visual alerts when metrics exceed limits |
+| **Reports** | Export historical data per device as **PDF** or **Excel** |
+| **Authentication** | Login-protected dashboard with session management |
+| **Themes & i18n** | Light, dark, and blue themes; English and Spanish interface |
+| **Agent distribution** | Pre-built `agent.exe` for Windows endpoints — no Python required on clients |
 
 ---
 
-## ¿Cómo se ejecuta?
-
-Primero, clonar el repositorio:
+## Architecture
 
 ```
-git clone https://github.com/JesusArbelaez/SysPulse.git
+┌─────────────────────────────────────┐
+│            SysPulse Server          │
+│  FastAPI + SQLAlchemy + SQLite      │
+│  ┌───────────────────────────────┐  │
+│  │  REST API  /api/...           │  │
+│  │  Static SPA  /  (app.html)    │  │
+│  └───────────────────────────────┘  │
+└────────────────┬────────────────────┘
+                 │  HTTP
+      ┌──────────┴──────────┐
+      │                     │
+┌─────┴──────┐        ┌─────┴──────┐
+│  PC Agent  │  ...   │  PC Agent  │
+│  (Python / │        │  (.exe)    │
+│   .exe)    │        │            │
+└────────────┘        └────────────┘
 ```
 
-Entrar a la carpeta del monitor:
+- **`pc-monitor/`** — FastAPI server + single-page frontend (`app.html`). Run this on any machine reachable by the agents.
+- **`pc-agent/`** — Lightweight Python agent (also ships as a standalone Windows `.exe`). Install on every computer you want to monitor.
 
-```
-cd SysPulse/pc-monitor
+---
+
+## Quick Start
+
+### 1 — Clone the repository
+
+```bash
+git clone https://github.com/SysPulseweb/SysPulse.git
+cd SysPulse
 ```
 
-Ejecutar el servidor:
+### 2 — Start the monitoring server
 
-```
+```bash
+cd pc-monitor
+pip install -r requirements.txt   # fastapi, uvicorn, sqlalchemy, reportlab, openpyxl, matplotlib
 python server.py
 ```
 
-Abrir en el navegador:
+Open `http://127.0.0.1:8000` in your browser. Default credentials are created on first run.
 
+### 3 — Deploy an agent on each PC
+
+**Option A — Run from source (requires Python)**
+
+```bash
+cd pc-agent
+pip install requests psutil
+python agent.py
 ```
-http://127.0.0.1:8000
+
+**Option B — Use the pre-built executable (Windows, no Python needed)**
+
+Copy `pc-agent/PACKAGE/` to the target machine and run `agent.exe`. Edit `config.json` to set the server URL before starting.
+
+```json
+{
+  "server_url": "http://<your-server-ip>:8000",
+  "interval": 5
+}
 ```
 
 ---
 
-## Tecnologías usadas
+## Configuration
 
-- Python
-- Flask
-- HTML
-- CSS
-- JavaScript
+### Server (`pc-monitor/`)
+
+| File | Purpose |
+|---|---|
+| `server.py` | Main application — edit host/port at the bottom of the file |
+| `monitor.db` | SQLite database (auto-created on first run) |
+| `run_server.bat` | Windows convenience launcher |
+
+### Agent (`pc-agent/PACKAGE/config.json`)
+
+| Key | Default | Description |
+|---|---|---|
+| `server_url` | `http://127.0.0.1:8000` | URL of the SysPulse server |
+| `interval` | `5` | Reporting interval in seconds |
 
 ---
 
-## Autores
+## Tech Stack
 
-**Jesús David Arbelaez Castro**
-jesus.arbelaez00@usc.edu.co
+- **Backend:** Python 3.10+, FastAPI, SQLAlchemy, SQLite
+- **Frontend:** Vanilla JavaScript, HTML5, CSS3 (single-file SPA, no build step)
+- **Reports:** ReportLab (PDF), openpyxl (Excel), Matplotlib (charts)
+- **Agent packaging:** PyInstaller
 
-**Joan Sebastián Aguirre Drombo**
-joan.aguirre00@usc.edu.co
+---
 
-Estudiantes de Ingeniería en Sistemas — Universidad Santiago de Cali
+## Project Structure
+
+```
+SysPulse/
+├── pc-monitor/
+│   ├── server.py          # FastAPI application
+│   ├── run_server.bat     # Windows launcher
+│   └── static/
+│       └── app.html       # Single-page frontend (HTML + CSS + JS)
+└── pc-agent/
+    ├── agent.py           # Agent source
+    ├── agent.spec         # PyInstaller spec
+    ├── run_agent.bat      # Windows launcher
+    └── PACKAGE/           # Distributable bundle (agent.exe + config.json)
+```
+
+---
+
+## Authors
+
+**Jesús David Arbelaez Castro** — jesus.arbelaez00@usc.edu.co  
+**Joan Sebastián Aguirre Drombo** — joan.aguirre00@usc.edu.co
+
+*Systems Engineering students — Universidad Santiago de Cali*
+
+---
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
