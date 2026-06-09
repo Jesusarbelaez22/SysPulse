@@ -153,12 +153,11 @@ SysPulse/
 
 ---
 
-## Autores
+## Autor
 
 **Jesús David Arbelaez Castro** — jesus.arbelaez00@usc.edu.co
-**Joan Sebastián Aguirre Drombo** — joan.aguirre00@usc.edu.co
 
-*Estudiantes de Ingeniería en Sistemas — Universidad Santiago de Cali*
+*Estudiante de Ingeniería en Sistemas — Universidad Santiago de Cali*
 
 ---
 
